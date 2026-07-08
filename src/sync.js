@@ -55,6 +55,19 @@ function patchFetch() {
 }
 
 // Обработка перехваченного лайка/дизлайка: обновление кэша и UI
+// Обновляет тултип чекбокса в соответствии с актуальным состоянием лайка/настройки.
+// Нужен для точечного обновления без полного ререндера (иначе подсказка «Этот пост
+// лайкнут на Boosty» / «Чтобы отметить — поставьте лайк…» висела бы до перезагрузки).
+function updateCheckboxLikeTooltip(checkbox, isLiked) {
+  if (isLiked) {
+    checkbox.title = t('post_liked_on_boosty');
+  } else if (state.settings.syncLikes) {
+    checkbox.title = t('post_mark_via_like');
+  } else {
+    checkbox.removeAttribute('title');
+  }
+}
+
 function handleInterceptedReaction(postId, isLiked) {
   if (!isExtensionContextValid()) return;
 
@@ -151,6 +164,10 @@ function handleInterceptedReaction(postId, isLiked) {
       }
     }
   }
+
+  // Тултип чекбокса меняется программно (полного ререндера нет) — обновляем,
+  // чтобы подсказка соответствовала актуальному состоянию лайка сразу.
+  updateCheckboxLikeTooltip(syncCheckbox, isLiked);
 
   // Галочка менялась программно (change не сработал) — синхронизируем бейдж
   // «где остановился»: лайк → скрыть, дизлайк → показать (если есть прогресс

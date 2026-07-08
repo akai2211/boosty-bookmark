@@ -252,12 +252,19 @@ function getGroupedTitlesInternal(posts) {
         state.user_data[title.name].status = 'completed';
       }
       hasMigration = true;
-    } else if (currentStatus === 'none' && readCount > 1) {
+    } else if (currentStatus === 'none' && readCount > 0) {
       currentStatus = 'watching';
       if (!state.user_data[title.name]) {
         state.user_data[title.name] = { status: 'watching', notes: '', readPosts: [], updatedAt: 0 };
       } else {
         state.user_data[title.name].status = 'watching';
+      }
+      hasMigration = true;
+    } else if (currentStatus === 'watching' && readCount === 0) {
+      // Сняли все отметки у авто-тайтла «Смотрю» — возвращаем в «Не отслеживаю»
+      currentStatus = 'none';
+      if (state.user_data[title.name]) {
+        state.user_data[title.name].status = 'none';
       }
       hasMigration = true;
     }
