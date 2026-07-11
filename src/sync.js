@@ -1046,6 +1046,17 @@ function analyzeNewContent(oldPosts, freshPosts) {
   // Так запись переживает переименование тайтла («красивые имена»), см. grouping.js.
   const keyOf = (manga) => manga.tagId || manga.name;
 
+  // Снимок отслеживаемых тайтлов ДО группировки. getGroupedTitlesInternal имеет
+  // побочный эффект: авто-сброс «Смотрю»→«Не отслеживаю» у тайтла с 0 прочитанных
+  // глав (grouping.js). Без снимка этот сброс успевает сработать раньше проверки
+  // isTracking ниже, и новые главы отслеживаемого тайтла с 0 прочитанных теряются.
+  const wasTrackingBefore = new Set();
+  for (const [name, data] of Object.entries(state.user_data)) {
+    if (data && (data.status === 'watching' || data.status === 'favorite')) {
+      wasTrackingBefore.add(name);
+    }
+  }
+
   // Дев-эмуляция: «Новые» пересчитываются целиком от границы lastVisit по текущей базе.
   // Так результат не зависит ни от порядка действий, ни от того, что было в базе раньше,
   // а переключатель showAllNewChapters применяется сразу при следующем сохранении.
@@ -1064,7 +1075,10 @@ function analyzeNewContent(oldPosts, freshPosts) {
         state.newTitles.push(keyOf(manga));
       } else {
         const userData = state.user_data[manga.name] || { status: 'none' };
-        const isTracking = userData.status === 'watching' || userData.status === 'favorite';
+        // Учитываем и снимок «до группировки» (см. wasTrackingBefore выше), иначе
+        // побочный авто-сброс статуса скрыл бы отслеживаемый тайтл с 0 прочитанных.
+        const isTracking = wasTrackingBefore.has(manga.name)
+          || userData.status === 'watching' || userData.status === 'favorite';
         // По умолчанию «Новые главы» только для отслеживаемых; showAllNewChapters снимает ограничение.
         const includeChapters = devSettings.showAllNewChapters ? true : isTracking;
         if (includeChapters && lastPostMs > state.lastVisit && manga.readCount < manga.posts.length) {
@@ -1103,7 +1117,10 @@ function analyzeNewContent(oldPosts, freshPosts) {
         }
       } else {
         const userData = state.user_data[manga.name] || { status: 'none' };
-        const isTracking = userData.status === 'watching' || userData.status === 'favorite';
+        // Учитываем и снимок «до группировки» (см. wasTrackingBefore выше), иначе
+        // побочный авто-сброс статуса скрыл бы отслеживаемый тайтл с 0 прочитанных.
+        const isTracking = wasTrackingBefore.has(manga.name)
+          || userData.status === 'watching' || userData.status === 'favorite';
         // По умолчанию «Новые главы» только для отслеживаемых тайтлов. Дев-переключатель
         // showAllNewChapters снимает это ограничение (для проверки эмуляции).
         const includeChapters = (DEV && devSettings.showAllNewChapters) ? true : isTracking;

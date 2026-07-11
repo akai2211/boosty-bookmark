@@ -1181,7 +1181,7 @@ function setSidebarDeps(d) {
     // Сбрасываем скролл наверх
     container.scrollTop = 0;
 
-    let version = '0.9.0';
+    let version = '0.9.1';
     try {
       if (typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.getManifest === 'function') {
         const manifest = chrome.runtime.getManifest();
