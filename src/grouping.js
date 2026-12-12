@@ -96,6 +96,7 @@ function getGroupedTitlesInternal(posts) {
             readPosts: mergedReadPosts,
             updatedAt: mergedUpdatedAt
           };
+          if ((newTime >= oldTime ? newData : oldData).keepWatchingWithoutReads) mergedEntry.keepWatchingWithoutReads = true;
           if (Object.keys(readMarks).length) mergedEntry.readMarks = readMarks;
           if (Object.keys(unreadMarks).length) mergedEntry.unreadMarks = unreadMarks;
           state.user_data[titleName] = mergedEntry;
@@ -244,6 +245,10 @@ function getGroupedTitlesInternal(posts) {
     
     // Автоматическое присвоение статуса "Завершено" или "Смотрю" на основе прогресса
     let currentStatus = userTitleData.status || 'none';
+    if (userTitleData.keepWatchingWithoutReads && (readCount > 0 || currentStatus !== 'watching')) {
+      delete userTitleData.keepWatchingWithoutReads;
+      hasMigration = true;
+    }
     if (isFullyFinished && readCount === title.posts.length && title.posts.length > 0 && (currentStatus === 'none' || currentStatus === 'watching')) {
       currentStatus = 'completed';
       if (!state.user_data[title.name]) {
@@ -260,7 +265,7 @@ function getGroupedTitlesInternal(posts) {
         state.user_data[title.name].status = 'watching';
       }
       hasMigration = true;
-    } else if (currentStatus === 'watching' && readCount === 0) {
+    } else if (currentStatus === 'watching' && readCount === 0 && !userTitleData.keepWatchingWithoutReads) {
       // Сняли все отметки у авто-тайтла «Смотрю» — возвращаем в «Не отслеживаю»
       currentStatus = 'none';
       if (state.user_data[title.name]) {

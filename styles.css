@@ -189,6 +189,39 @@
   fill: currentColor;
 }
 
+/* Индикатор удержания кнопки полной синхронизации. */
+#lf-sync-btn {
+  position: relative;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
+
+#lf-sync-btn.lf-sync-holding {
+  animation: lf-sync-hold-color 3s linear forwards;
+}
+
+#lf-sync-btn.lf-sync-holding::after {
+  content: '';
+  position: absolute;
+  bottom: 1px;
+  left: 5px;
+  right: 5px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--lf-primary);
+  transform-origin: left;
+  animation: lf-sync-hold-progress 3s linear forwards;
+}
+
+@keyframes lf-sync-hold-color {
+  to { color: var(--lf-primary); }
+}
+
+@keyframes lf-sync-hold-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
 
 /* Stats */
 .lf-stats {
@@ -1915,6 +1948,7 @@
   color: #888888 !important;
   line-height: 1.4;
 }
+/* DEV_ONLY_END */
 
 .lf-new-tab-actions {
   display: flex;
@@ -1962,6 +1996,7 @@
   color: #d32f2f;
 }
 
+/* DEV_ONLY_START */
 body.lf-dev-hide-about-author [class*="AboutAuthor-scss--module_content_"] {
   display: none !important;
 }

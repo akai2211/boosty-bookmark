@@ -56,7 +56,7 @@ function sidebarShellTemplate(uniqueTagCount) {
               </svg>
             </button>
             <!-- Кнопка синхронизации -->
-            <button id="lf-sync-btn" class="lf-btn-icon" title="${t('sync_btn_tooltip')}">
+            <button id="lf-sync-btn" class="lf-btn-icon" title="${t('sync_btn_tooltip')}" aria-label="${t('sync_btn_tooltip')}">
               <svg viewBox="0 0 24 24">
                 <path d="M19,8L15,12H18A6,6 0 0,1 12,18C11,18 10.1,17.65 9.35,17L7.9,18.45C9,19.45 10.45,20 12,20A8,8 0 0,0 20,12H23L19,8M6,12A6,6 0 0,1 12,6C13,6 13.9,6.35 14.65,7L16.1,5.55C15,4.55 13.55,4 12,4A8,8 0 0,0 4,12H1L5,16L9,12H6Z" />
               </svg>

@@ -1051,10 +1051,48 @@ function analyzeNewContent(oldPosts, freshPosts) {
   // глав (grouping.js). Без снимка этот сброс успевает сработать раньше проверки
   // isTracking ниже, и новые главы отслеживаемого тайтла с 0 прочитанных теряются.
   const wasTrackingBefore = new Set();
+  const completedBefore = new Set();
   for (const [name, data] of Object.entries(state.user_data)) {
     if (data && (data.status === 'watching' || data.status === 'favorite')) {
       wasTrackingBefore.add(name);
     }
+    if (data?.status === 'completed') completedBefore.add(name);
+  }
+
+  // Продолжение завершённого тайтла — не просто догрузка старого пропуска.
+  const validOldPosts = (oldPosts || []).filter(post => Array.isArray(post.tags));
+  let priorGrouped = null;
+  if (validOldPosts.length && Object.values(state.user_data).some(data => data?.status === 'completed')) {
+    let resumed = false;
+    const oldIds = new Set(validOldPosts.map(post => String(post.id)));
+    priorGrouped = getGroupedTitlesInternal(validOldPosts);
+    const oldGroups = new Map(priorGrouped.map(manga => [String(keyOf(manga)), manga]));
+    for (const manga of getGroupedTitlesInternal(freshPosts)) {
+      const previous = oldGroups.get(String(keyOf(manga)));
+      const data = state.user_data[manga.name];
+      if (!previous || data?.status !== 'completed') continue;
+      // При миграции на красивое имя старый статус мог храниться под именем тега.
+      const wasCompleted = completedBefore.has(manga.name) || previous.posts.some(post => post.tags.some(tag => {
+        if (String(tag.id) !== String(manga.tagId)) return false;
+        const name = tag.title.charAt(0).toUpperCase() + tag.title.slice(1);
+        return completedBefore.has(name);
+      }));
+      if (!wasCompleted) continue;
+      const newestOldTime = Math.max(...previous.posts.map(post => post.publishTime));
+      const readIds = new Set((data.readPosts || []).map(String));
+      const hasContinuation = manga.posts.some(post =>
+        !oldIds.has(String(post.id)) && post.publishTime > newestOldTime &&
+        !(state.settings.syncLikes ? post.isLiked : readIds.has(String(post.id)))
+      );
+      if (!hasContinuation) continue;
+      data.status = 'watching';
+      data.updatedAt = Date.now();
+      if (manga.readCount === 0) data.keepWatchingWithoutReads = true;
+      else delete data.keepWatchingWithoutReads;
+      wasTrackingBefore.add(manga.name);
+      resumed = true;
+    }
+    if (resumed) saveStateToStorage();
   }
 
   // Дев-эмуляция: «Новые» пересчитываются целиком от границы lastVisit по текущей базе.
@@ -1101,8 +1139,8 @@ function analyzeNewContent(oldPosts, freshPosts) {
   // oldPosts → freshPosts. Списки «Новых» накапливаются, очищаются кнопкой «Очистить всё».
 
   const oldPostIds = new Set(oldPosts.map(p => p.id));
-  const oldGrouped = getGroupedTitlesInternal(oldPosts);
-  const oldTitleNames = new Set(oldGrouped.map(t => t.name));
+  const oldGrouped = priorGrouped || getGroupedTitlesInternal(oldPosts);
+  const oldTitleKeys = new Set(oldGrouped.map(t => String(keyOf(t))));
 
   const newGrouped = getGroupedTitlesInternal(freshPosts);
   let updated = false;
@@ -1110,7 +1148,7 @@ function analyzeNewContent(oldPosts, freshPosts) {
     const hasNewPosts = manga.posts.some(post => !oldPostIds.has(post.id));
     if (hasNewPosts) {
       const key = keyOf(manga);
-      if (!oldTitleNames.has(manga.name)) {
+      if (!oldTitleKeys.has(String(key))) {
         if (!state.newTitles.includes(key) && !state.newTitles.includes(manga.name)) {
           state.newTitles.push(key);
           updated = true;

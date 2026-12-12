@@ -186,6 +186,35 @@ test.describe('E2E-тесты расширения Boosty Bookmark', () => {
     await expect(checkbox2).toBeChecked();
   });
 
+  test('Новая глава возвращает завершённый тайтл в «Смотрю» и «Новые»', async () => {
+    await page.goto('https://boosty.to/lightfoxmanga');
+    await page.click('#lf-trigger-btn');
+    await page.click('#lf-empty-sync-btn');
+    await expect(page.locator('.lf-loading-overlay')).toBeHidden({ timeout: 15000 });
+    await page.locator('.lf-tab-btn:has-text("Все")').click();
+    await page.locator('.lf-group-header-left span', { hasText: 'Все' }).first().click();
+    await page.locator('.lf-manga-title:has-text("Реинкарнация бездельника")').first().click();
+    await page.locator('#lf-status-select').selectOption('completed');
+
+    await page.route('**/v1/blog/lightfoxmanga/post/?limit=*', route => route.fulfill({
+      status: 200, contentType: 'application/json', body: JSON.stringify({
+        data: [
+          { id: 'post-3', title: 'Реинкарнация бездельника — Глава 3', publishTime: 1779928800, isLiked: false, subscriptionLevel: { id: 111, name: 'Любитель' }, tags: [{ id: 777, title: 'Реинкарнация бездельника' }] },
+          { id: 'post-2', title: 'Реинкарнация бездельника — Том 1 Глава 2', publishTime: 1779925200, isLiked: true, subscriptionLevel: { id: 111, name: 'Любитель' }, tags: [{ id: 777, title: 'Реинкарнация бездельника' }] },
+          { id: 'post-1', title: 'Реинкарнация бездельника — Том 1 Глава 1', publishTime: 1779921600, isLiked: false, subscriptionLevel: { id: 111, name: 'Любитель' }, tags: [{ id: 777, title: 'Реинкарнация бездельника' }] }
+        ], extra: { isLast: true }
+      })
+    }));
+    await page.locator('#lf-sync-btn').click();
+    await expect(page.locator('.lf-loading-overlay')).toBeHidden({ timeout: 15000 });
+    await expect(page.locator('#lf-status-select')).toHaveValue('watching');
+    await page.locator('#lf-detail-back-slot .lf-detail-back').click();
+    await page.locator('.lf-tab-btn:has-text("Новые")').click();
+    await expect(page.locator('.lf-manga-title:has-text("Реинкарнация бездельника")')).toBeVisible();
+    await page.locator('.lf-tab-btn:has-text("Смотрю")').click();
+    await expect(page.locator('.lf-manga-title:has-text("Реинкарнация бездельника")')).toBeVisible();
+  });
+
   test('Поиск должен фильтровать тайтлы и раскрывать группы', async () => {
     await page.goto('https://boosty.to/lightfoxmanga');
     await page.click('#lf-trigger-btn');

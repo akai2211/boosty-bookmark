@@ -141,4 +141,14 @@ describe('analyzeNewContent — DEV-эмуляция даты отсечки (fi
     expect(state.lastVisit).toBe(cutoffMs);
     expect(state.newTitles).toContain('tag-init');
   });
+
+  it('продолжение завершённого тайтла возвращает его в «Смотрю» и «Новые главы»', () => {
+    state.settings.syncLikes = true;
+    state.user_data['Тайтл'] = { status: 'completed', notes: '', readPosts: [], updatedAt: 0 };
+    const old = [post('old', 'tag-1', 'Тайтл', secBefore, true)];
+    state.posts = [...old, post('new', 'tag-1', 'Тайтл', secAfter)];
+    analyzeNewContent(old, state.posts);
+    expect(state.user_data['Тайтл'].status).toBe('watching');
+    expect(state.newChapters).toContain('tag-1');
+  });
 });

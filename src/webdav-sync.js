@@ -111,6 +111,7 @@ import { arrayBufferToBase64, base64ToArrayBuffer } from './utils.js';
       const updatedAt = Math.max(lTime, rTime);
 
       const entry = { status, notes, readPosts, updatedAt };
+      if ((lTime >= rTime ? l : r).keepWatchingWithoutReads && status === 'watching') entry.keepWatchingWithoutReads = true;
       if (Object.keys(readMarks).length) entry.readMarks = readMarks;
       if (Object.keys(unreadMarks).length) entry.unreadMarks = unreadMarks;
 

@@ -33,6 +33,7 @@ import {
   performFullSync
 } from '../sync.js';
 import { getGroupedTitles } from '../grouping.js';
+import { setupSyncButton } from './sync-button.js';
 import {
   triggerButtonIcon,
   sidebarLoadingTemplate,
@@ -290,7 +291,7 @@ function setSidebarDeps(d) {
     sidebar.innerHTML = sidebarShellTemplate(uniqueTagCount);
 
     // Подключаем события хедера
-    document.getElementById('lf-sync-btn').addEventListener('click', performIncrementalSync);
+    setupSyncButton(document.getElementById('lf-sync-btn'), performIncrementalSync, performFullSync);
     
     const settingsBtn = document.getElementById('lf-settings-btn');
     if (settingsBtn) {
@@ -1995,6 +1996,7 @@ function setSidebarDeps(d) {
         const newStatus = e.target.value;
         const userData = ensureUserData(manga.name);
         userData.status = newStatus;
+        delete userData.keepWatchingWithoutReads;
         userData.updatedAt = Date.now();
         saveStateToStorage();
         
