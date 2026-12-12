@@ -223,7 +223,7 @@ async function maybeShowWelcome() {
 
 // Инициализация расширения
 async function init() {
-  let version = '0.9.1';
+  let version = '0.9.2.1';
   try {
     if (typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.getManifest === 'function') {
       const manifest = chrome.runtime.getManifest();

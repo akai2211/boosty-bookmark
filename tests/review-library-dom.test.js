@@ -1,0 +1,60 @@
+import { beforeEach, afterEach, expect, it, vi } from 'vitest';
+global.chrome = { runtime: { id: 'test', lastError: null }, storage: { local: { get: vi.fn((keys, cb) => cb?.({})), set: vi.fn((data, cb) => cb?.()) } } };
+const { state } = await import('../src/state.js');
+const { createMangaRow, renderChaptersList, setSidebarDeps, showWelcomeModal } = await import('../src/ui/sidebar.js');
+const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+beforeEach(() => {
+  document.body.innerHTML = '<div id="lf-chapters-list"></div><div id="lf-sidebar"></div>';
+  state.settings.syncLikes = false; state.settings.openTitlesInCurrentTab = false;
+  state.settings.openChaptersInFeed = false; state.settings.sidebarOpen = true;
+  state.ui.activeTab = 'new'; state.ui.sortAsc = true;
+  vi.spyOn(Element.prototype, 'innerHTML', 'set').mockImplementation(function(value) {
+    if (this.matches('.lf-manga-row, .lf-chapter-row, #lf-welcome-modal')) throw new Error('Недопустимый innerHTML');
+    descriptor.set.call(this, value);
+  });
+});
+afterEach(() => vi.restoreAllMocks());
+it('карточка отображает опасное имя как текст и прогресс', () => {
+  const name = '<img src=x onerror=alert(1)>';
+  const row = createMangaRow({ name, statusColor: 'green', readCount: 1, posts: [{}, {}] });
+  expect(row.querySelector('img')).toBeNull();
+  expect(row.querySelector('.lf-manga-title').textContent).toBe(name);
+  expect(row.querySelector('.lf-manga-progress').textContent).toBe('1/2');
+  expect(row.querySelector('.lf-manga-delete-new-btn svg path')).not.toBeNull();
+  state.newTitles = [name]; state.newChapters = []; state.ui.activeTitle = null;
+  row.querySelector('button').click();
+  expect(state.ui.activeTitle).toBeNull();
+  expect(state.newTitles).not.toContain(name);
+});
+it('глава сохраняет ссылку, галочку и прогресс без HTML', () => {
+  setSidebarDeps({ getPlayerProgressForPost: () => ({time: 20, duration: 300}) });
+  const id = 'x" onfocus="alert(1)';
+  renderChaptersList({name: 'Тайтл', tagId: '42', readPosts: [], posts: [{id, title: '<img src=x>', publishTime: 1700000000}]});
+  const link = document.querySelector('.lf-chapter-title-link');
+  expect(link.textContent.trim()).toBe('<img src=x>');
+  expect(link.getAttribute('href')).toBe(`https://boosty.to/lightfoxmanga/posts/${encodeURIComponent(id)}`);
+  expect(link.target).toBe('_blank');
+  expect(document.querySelector('.lf-chapter-checkbox').dataset.postId).toBe(id);
+  expect(document.querySelector('.lf-chapter-player-progress').textContent).toContain('0:20');
+  expect(document.querySelector('.lf-chapter-player-progress svg path')).not.toBeNull();
+  const box = document.querySelector('.lf-chapter-checkbox');
+  box.click();
+  expect(box.checked).toBe(true);
+  expect(document.querySelector('.lf-chapter-player-progress').style.display).toBe('none');
+  box.click();
+  expect(box.checked).toBe(false);
+  expect(document.querySelector('.lf-chapter-player-progress').style.display).toBe('');
+});
+it('приветствие сохраняет ссылку и кнопки', () => {
+  showWelcomeModal();
+  const link = document.querySelector('#lf-welcome-boosty-btn');
+  expect(link.getAttribute('href')).toBe('https://boosty.to/akai2211');
+  expect(link.target).toBe('_blank'); expect(link.rel).toBe('noopener');
+  expect(document.querySelector('#lf-welcome-close-btn').textContent).toBe('×');
+  expect(document.querySelector('#lf-welcome-ok-btn')).not.toBeNull();
+  vi.useFakeTimers();
+  document.querySelector('#lf-welcome-ok-btn').click();
+  vi.advanceTimersByTime(200);
+  expect(document.querySelector('#lf-welcome-modal')).toBeNull();
+  vi.useRealTimers();
+});

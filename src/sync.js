@@ -285,9 +285,9 @@ function normalizeWebDavBaseUrl(rawUrl) {
   if (!trimmed) {
     throw new Error(t('error_webdav_no_url'));
   }
-  const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  const withProtocol = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
   const parsed = new URL(withProtocol);
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+  if (parsed.protocol !== 'https:') {
     throw new Error(t('error_webdav_invalid_protocol'));
   }
   return parsed.href.replace(/\/+$/, '');
@@ -345,15 +345,15 @@ function getWebDavOrigin() {
 function checkWebDavPermission(origin) {
   return new Promise((resolve) => {
     if (!origin) { resolve(true); return; }
-    if (typeof chrome !== 'undefined' && chrome.permissions) {
-      chrome.permissions.contains({ origins: [origin] }, (has) => resolve(!!has));
-      return;
-    }
     if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
       chrome.runtime.sendMessage({ type: 'WEBDAV_CHECK_PERMISSION', origin }, (resp) => {
         if (chrome.runtime.lastError || !resp) { resolve(false); return; }
         resolve(!!resp.granted);
       });
+      return;
+    }
+    if (typeof chrome !== 'undefined' && chrome.permissions) {
+      chrome.permissions.contains({ origins: [origin] }, (has) => resolve(!!has));
       return;
     }
     resolve(true);
@@ -379,7 +379,7 @@ function requestWebDavPermission(origin) {
   return new Promise((resolve) => {
     if (!origin) { resolve({ granted: true, pageOpened: false }); return; }
 
-    if (typeof chrome !== 'undefined' && chrome.permissions && chrome.permissions.request) {
+    if (typeof chrome !== 'undefined' && !chrome.runtime?.sendMessage && chrome.permissions && chrome.permissions.request) {
       chrome.permissions.contains({ origins: [origin] }, (hasPermission) => {
         if (hasPermission) {
           resolve({ granted: true, pageOpened: false });

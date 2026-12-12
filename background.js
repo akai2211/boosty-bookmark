@@ -23,6 +23,19 @@ function arrayBufferToBase64(buffer) {
   return btoa(binary);
 }
 
+// Согласие Firefox может быть отозвано в любой момент.
+async function hasWebDavDataConsent() {
+  const gecko = chrome.runtime.getManifest?.().browser_specific_settings?.gecko;
+  if (!gecko) return true; // Chrome не поддерживает Firefox data_collection.
+  try {
+    const categories = gecko.data_collection_permissions.optional;
+    const granted = await browser.permissions.getAll();
+    return Array.isArray(granted.data_collection) && categories.every(x => granted.data_collection.includes(x));
+  } catch (_) {
+    return false;
+  }
+}
+
 // Первая установка расширения: ставим флаг, чтобы content-скрипт один раз показал
 // приветственный поп-ап. reason === 'install' отличает чистую установку от обновления.
 chrome.runtime.onInstalled.addListener((details) => {
@@ -58,8 +71,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse({ success: true, granted: true });
       return true;
     }
-    chrome.permissions.contains({ origins: [origin] }, (granted) => {
-      sendResponse({ success: true, granted: !!granted });
+    chrome.permissions.contains({ origins: [origin] }, async (granted) => {
+      sendResponse({ success: true, granted: !!granted && await hasWebDavDataConsent() });
     });
     return true;
   }
@@ -89,16 +102,28 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'WEBDAV_REQUEST') {
     const { url, method, headers, bodyBase64 } = message;
 
+    try {
+      if (new URL(url).protocol !== 'https:') throw new Error('HTTPS required');
+    } catch (error) {
+      sendResponse({ success: false, error: 'WebDAV requires HTTPS' });
+      return;
+    }
+
     const fetchOptions = {
       method,
-      headers
+      headers,
+      // Не переходить автоматически по перенаправлению на незащищённый HTTP.
+      redirect: 'error'
     };
 
     if (bodyBase64) {
       fetchOptions.body = base64ToUint8Array(bodyBase64);
     }
 
-    fetch(url, fetchOptions)
+    hasWebDavDataConsent().then((allowed) => {
+      if (!allowed) throw new Error('WebDAV data consent required');
+      return fetch(url, fetchOptions);
+    })
       .then(async (response) => {
         const ok = response.ok;
         const status = response.status;

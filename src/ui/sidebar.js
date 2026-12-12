@@ -34,10 +34,10 @@ import {
 } from '../sync.js';
 import { getGroupedTitles } from '../grouping.js';
 import { setupSyncButton } from './sync-button.js';
+import { createSettingsDom } from './settings-dom.js';
+import { createDetailDom } from './detail-dom.js';
 import {
-  triggerButtonIcon,
-  sidebarLoadingTemplate,
-  sidebarShellTemplate,
+  createSidebarShell,
   usdtModalTemplate,
   welcomeModalTemplate,
   aboutContentTemplate,
@@ -60,19 +60,37 @@ function showImportChoiceDialog() {
     overlay.className = 'lf-import-dialog-overlay';
     overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;';
 
-    overlay.innerHTML = `
-      <div class="lf-import-dialog" style="background:#1e1e22;color:#eee;border:1px solid #3a3a42;border-radius:10px;max-width:340px;width:90%;padding:18px 18px 14px;box-shadow:0 10px 40px rgba(0,0,0,.5);font-size:13px;">
-        <h3 style="margin:0 0 6px;font-size:15px;">${t('import_dialog_title')}</h3>
-        <p style="margin:0 0 14px;color:#aaa;">${t('import_dialog_text')}</p>
-        <button data-mode="merge" class="lf-btn-secondary" style="width:100%;margin:0 0 8px;padding:8px 10px;text-align:left;line-height:1.3;">
-          <strong>${t('import_dialog_merge_btn')}</strong><br><span style="color:#9a9aa2;font-size:11px;">${t('import_dialog_merge_hint')}</span>
-        </button>
-        <button data-mode="replace" class="lf-btn-secondary" style="width:100%;margin:0 0 12px;padding:8px 10px;text-align:left;line-height:1.3;">
-          <strong>${t('import_dialog_replace_btn')}</strong><br><span style="color:#9a9aa2;font-size:11px;">${t('import_dialog_replace_hint')}</span>
-        </button>
-        <button data-mode="" class="lf-btn-secondary" style="width:100%;margin:0;padding:6px 10px;opacity:.8;">${t('import_dialog_cancel_btn')}</button>
-      </div>
-    `;
+    const dialog = document.createElement('div');
+    dialog.className = 'lf-import-dialog';
+    dialog.style.cssText = 'background:#1e1e22;color:#eee;border:1px solid #3a3a42;border-radius:10px;max-width:340px;width:90%;padding:18px 18px 14px;box-shadow:0 10px 40px rgba(0,0,0,.5);font-size:13px;';
+    const title = document.createElement('h3');
+    title.style.cssText = 'margin:0 0 6px;font-size:15px;';
+    title.textContent = t('import_dialog_title');
+    const description = document.createElement('p');
+    description.style.cssText = 'margin:0 0 14px;color:#aaa;';
+    description.textContent = t('import_dialog_text');
+    dialog.append(title, description);
+
+    for (const [mode, margin] of [['merge', '8px'], ['replace', '12px']]) {
+      const button = document.createElement('button');
+      button.dataset.mode = mode;
+      button.className = 'lf-btn-secondary';
+      button.style.cssText = `width:100%;margin:0 0 ${margin};padding:8px 10px;text-align:left;line-height:1.3;`;
+      const label = document.createElement('strong');
+      label.textContent = t(`import_dialog_${mode}_btn`);
+      const hint = document.createElement('span');
+      hint.style.cssText = 'color:#9a9aa2;font-size:11px;';
+      hint.textContent = t(`import_dialog_${mode}_hint`);
+      button.append(label, document.createElement('br'), hint);
+      dialog.appendChild(button);
+    }
+    const cancel = document.createElement('button');
+    cancel.dataset.mode = '';
+    cancel.className = 'lf-btn-secondary';
+    cancel.style.cssText = 'width:100%;margin:0;padding:6px 10px;opacity:.8;';
+    cancel.textContent = t('import_dialog_cancel_btn');
+    dialog.appendChild(cancel);
+    overlay.appendChild(dialog);
 
     const finish = (mode) => {
       overlay.remove();
@@ -110,6 +128,15 @@ function setSidebarDeps(d) {
   if (d.devSettings) devSettings = d.devSettings;
 }
 
+  function replaceIconAndText(element, pathData, text) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', pathData);
+    svg.appendChild(path);
+    element.replaceChildren(svg, document.createTextNode(` ${text}`));
+  }
+
   // Создание плавающей кнопки-триггера
   function createTriggerButton() {
     if (document.getElementById('lf-trigger-btn')) return;
@@ -119,7 +146,13 @@ function setSidebarDeps(d) {
     btn.title = t('title_bookmarks');
     
     // Иконка закладки с молнией (без внешнего оранжевого квадрата, только сама закладка)
-    btn.innerHTML = triggerButtonIcon();
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '550 450 850 1020');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('fill', '#ffffff');
+    path.setAttribute('d', BOOKMARK_SVG_PATH);
+    svg.appendChild(path);
+    btn.appendChild(svg);
     
     btn.addEventListener('click', (event) => {
       event.stopPropagation();
@@ -278,7 +311,25 @@ function setSidebarDeps(d) {
     
     // Если идет синхронизация
     if (state.ui.isSyncing) {
-      sidebar.innerHTML = sidebarLoadingTemplate();
+      const overlay = document.createElement('div');
+      overlay.className = 'lf-loading-overlay';
+      const spinner = document.createElement('div');
+      spinner.className = 'lf-spinner';
+      const text = document.createElement('div');
+      text.className = 'lf-loading-text';
+      text.append(document.createTextNode(t('loading_db')), document.createElement('br'),
+        document.createTextNode(t('loading_page', Math.round(state.ui.syncProgress / 7))));
+      const progress = document.createElement('div');
+      progress.className = 'lf-loading-progress';
+      const bar = document.createElement('div');
+      bar.className = 'lf-loading-progress-bar';
+      bar.style.width = `${state.ui.syncProgress}%`;
+      progress.appendChild(bar);
+      const notice = document.createElement('div');
+      notice.style.cssText = 'font-size: 11px; color: var(--lf-text-muted);';
+      notice.textContent = t('loading_once_notice');
+      overlay.append(spinner, text, progress, notice);
+      sidebar.replaceChildren(overlay);
       return;
     }
     
@@ -288,7 +339,7 @@ function setSidebarDeps(d) {
     )).size;
 
     // Общая верстка каркаса
-    sidebar.innerHTML = sidebarShellTemplate(uniqueTagCount);
+    sidebar.replaceChildren(createSidebarShell(uniqueTagCount));
 
     // Подключаем события хедера
     setupSyncButton(document.getElementById('lf-sync-btn'), performIncrementalSync, performFullSync);
@@ -433,296 +484,7 @@ function setSidebarDeps(d) {
     const container = document.getElementById('lf-body-content');
     if (!container) return;
     
-    container.innerHTML = `
-      <div class="lf-settings-container">
-        <!-- Резервное копирование -->
-        <div class="lf-settings-section lf-collapsible ${state.ui.syncBackupExpanded ? 'lf-expanded' : ''}">
-          <div class="lf-settings-section-header" id="lf-toggle-sync-backup">
-            <h3 class="lf-settings-title" style="margin: 0;">${t('settings_title_sync')}</h3>
-            <svg class="lf-collapse-arrow" viewBox="0 0 24 24">
-              <path d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z" />
-            </svg>
-          </div>
-          <div class="lf-settings-section-body">
-            <div style="display: flex; gap: 8px; margin-bottom: 8px;">
-              <button id="lf-export-btn" class="lf-btn-secondary" style="flex: 1; margin: 0; padding: 6px 10px; font-size: 11px; height: 28px; display: inline-flex; align-items: center; justify-content: center; gap: 4px;">
-                <svg viewBox="0 0 24 24" style="width: 12px; height: 12px; fill: currentColor;">
-                  <path d="M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z" />
-                </svg>
-                ${t('settings_export_btn')}
-              </button>
-              
-              <button id="lf-import-btn" class="lf-btn-secondary" style="flex: 1; margin: 0; padding: 6px 10px; font-size: 11px; height: 28px; display: inline-flex; align-items: center; justify-content: center; gap: 4px;">
-                <svg viewBox="0 0 24 24" style="width: 12px; height: 12px; fill: currentColor;">
-                  <path d="M9,16V10H5L12,3L19,10H15V16H9M5,20V18H19V20H5Z" />
-                </svg>
-                ${t('settings_import_btn')}
-              </button>
-              <input type="file" id="lf-import-input" accept=".zip" style="display: none;">
-            </div>
-            
-            <div style="margin-bottom: 12px;">
-              <button id="lf-full-sync-btn" class="lf-btn-secondary" style="width: 100%; margin: 0; padding: 6px 10px; font-size: 11px; height: 28px; display: flex; justify-content: center; align-items: center;">
-                ${t('settings_full_sync_btn')}
-              </button>
-            </div>
-
-            <div class="lf-settings-divider"></div>
-
-            <h4 class="lf-settings-subtitle">${t('settings_cloud_sync_title')}</h4>
-            <div class="lf-settings-desc" style="margin-bottom: 10px;">
-              ${t('settings_cloud_sync_desc')}
-            </div>
-
-            <!-- Группа выбора провайдера -->
-            <label class="lf-settings-label" style="margin-top: 8px;">${t('settings_select_cloud')}</label>
-            <select id="lf-provider-select" class="lf-settings-select" style="margin-top: 4px; margin-bottom: 12px; width: 100%;" ${state.ui.webdavSyncing || state.ui.webdavTesting ? 'disabled' : ''}>
-              <option value="yandex" ${webdavConfig.provider === 'yandex' ? 'selected' : ''}>${t('settings_yandex_disk')}</option>
-              <option value="webdav" ${webdavConfig.provider === 'webdav' ? 'selected' : ''}>${t('settings_other_webdav')}</option>
-            </select>
-
-            ${webdavConfig.provider === 'yandex' ? `
-            <details class="lf-webdav-guide">
-              <summary>${t('webdav_guide_yandex_title')}</summary>
-              <ol class="lf-webdav-guide-list">
-                <li>${t('webdav_guide_yandex_step1')}</li>
-                <li>${t('webdav_guide_yandex_step2')}</li>
-                <li>${t('webdav_guide_yandex_step3')}</li>
-                <li>${t('webdav_guide_yandex_step4')}</li>
-              </ol>
-            </details>
-            ` : `
-            <details class="lf-webdav-guide">
-              <summary>${t('webdav_guide_other_title')}</summary>
-              <ol class="lf-webdav-guide-list">
-                <li>${t('webdav_guide_other_step1')}</li>
-                <li>${t('webdav_guide_other_step2')}</li>
-                <li>${t('webdav_guide_other_step3')}</li>
-                <li>${t('webdav_guide_other_step4')}</li>
-              </ol>
-            </details>
-            `}
-
-            <div class="lf-settings-row">
-              <label class="lf-settings-label" for="lf-webdav-enabled">
-                ${t('settings_auto_sync_label')}
-                <div class="lf-settings-desc">${t('settings_auto_sync_desc')}</div>
-              </label>
-              <input type="checkbox" id="lf-webdav-enabled" class="lf-settings-checkbox" ${webdavConfig.enabled ? 'checked' : ''}>
-            </div>
-
-            <div class="lf-webdav-fields" style="margin-bottom: 12px;">
-              ${webdavConfig.provider === 'webdav' ? `
-              <label class="lf-settings-label" for="lf-webdav-base-url">${t('settings_webdav_url')}</label>
-              <div class="lf-input-wrapper">
-                <input type="url" id="lf-webdav-base-url" class="lf-settings-input" style="padding-right: 28px;" value="${escapeHtml(webdavConfig.baseUrl)}" placeholder="https://cloud.example.com/remote.php/dav/files/user/" autocomplete="off">
-                ${webdavConfig.baseUrl ? `<button class="lf-input-clear-btn" data-clear="lf-webdav-base-url" type="button">&times;</button>` : ''}
-              </div>
-              <div class="lf-settings-hint" style="font-size:10px;color:#8a8a92;margin:2px 0 0;">${t('settings_webdav_url_hint')}</div>
-              ` : ''}
-
-              <label class="lf-settings-label" for="lf-webdav-username" style="margin-top: 8px;">${t('settings_webdav_username')}</label>
-              <div class="lf-input-wrapper">
-                <input type="text" id="lf-webdav-username" class="lf-settings-input" style="padding-right: 28px;" value="${escapeHtml(webdavConfig.username)}" placeholder="${webdavConfig.provider === 'yandex' ? t('settings_webdav_username_yandex_placeholder') : t('settings_webdav_username_placeholder')}" autocomplete="username">
-                ${webdavConfig.username ? `<button class="lf-input-clear-btn" data-clear="lf-webdav-username" type="button">&times;</button>` : ''}
-              </div>
-
-              <label class="lf-settings-label" for="lf-webdav-access-code" style="margin-top: 8px;">
-                ${t('settings_webdav_access_code')}
-                <div class="lf-settings-desc">
-                  ${webdavConfig.provider === 'yandex' ? t('settings_webdav_code_desc_yandex') : t('settings_webdav_code_desc_other')}
-                </div>
-              </label>
-              <div class="lf-input-wrapper">
-                <input type="text" id="lf-webdav-access-code" class="lf-settings-input ${state.ui.showAccessCode ? '' : 'lf-settings-input-password'}" style="padding-right: 48px;" value="${webdavConfig.accessCode ? (state.ui.showAccessCode ? escapeHtml(webdavConfig.accessCode) : '••••••••') : ''}" placeholder="${t('settings_webdav_code_placeholder')}" autocomplete="off">
-                ${webdavConfig.accessCode ? `<button class="lf-input-clear-btn" data-clear="lf-webdav-access-code" type="button" style="right: 26px;">&times;</button>` : ''}
-                <button id="lf-webdav-toggle-code-btn" class="lf-input-eye-btn" type="button">
-                  ${state.ui.showAccessCode ? `
-                    <svg viewBox="0 0 24 24" style="width: 14px; height: 14px; fill: currentColor;">
-                      <path d="M11.83,9L15,12.17C14.83,12.62 14.47,12.97 14,13.17L10.83,10C11,9.5 11.37,9.13 11.83,9M12,17A5,5 0 0,1 7,12C7,11.53 7.13,11.1 7.35,10.74L5.8,9.2C5.3,10 5,11 5,12A7,7 0 0,0 12,19C13,19 14,18.7 14.8,18.2L13.26,16.65C12.9,16.87 12.47,17 12,17M2,4.27L5.11,7.39C3.12,8.6 1.57,10.21 1,12C2.73,16.39 7,19.5 12,19.5C13.8,19.5 15.5,19 17,18.15L19.73,20.88L21,19.6L3.27,1.87L2,3.15M12,7.5C14.48,7.5 16.5,9.5 16.5,12C16.5,12.75 16.3,13.46 16,14.06L18.66,16.72C20.67,15.19 22.18,13.16 22.68,11C20.95,7.61 16.68,4.5 11.68,4.5C10.22,4.5 8.84,4.82 7.6,5.39L9.6,7.39C10.26,7.15 10.96,7.5 11.68,7.5M12,9A3,3 0 0,0 9,12C9,12.23 9.07,12.44 9.17,12.63L11.37,10.43C11.56,10.13 11.77,10 12,10" />
-                    </svg>
-                  ` : `
-                    <svg viewBox="0 0 24 24" style="width: 14px; height: 14px; fill: currentColor;">
-                      <path d="M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,4.5C7,4.5 2.73,7.61 1,12C2.73,16.39 7,19.5 12,19.5C17,19.5 21.27,16.39 23,12C21.27,7.61 17,4.5 12,4.5M12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17Z" />
-                    </svg>
-                  `}
-                </button>
-              </div>
-            </div>
-
-            <div class="lf-settings-buttons" style="margin-top: 16px; margin-bottom: 12px; position: relative; flex-direction: column;">
-              <button id="lf-webdav-sync-btn" class="lf-btn-primary" style="width: 100%; display: flex; justify-content: center; align-items: center;" ${state.ui.webdavSyncing || state.ui.webdavTesting ? 'disabled' : ''}>
-                ${state.ui.webdavSyncing ? t('settings_webdav_syncing_btn') : t('settings_webdav_sync_btn')}
-              </button>
-              ${state.ui.webdavSyncing ? `
-                <div class="lf-sync-progress-bar-container">
-                  <div class="lf-sync-progress-bar"></div>
-                </div>
-              ` : ''}
-            </div>
-
-            <div class="lf-webdav-status">
-              <span>${t('settings_webdav_last_sync', webdavConfig.lastSyncAt ? formatSyncDate(webdavConfig.lastSyncAt) : t('settings_webdav_never_sync'))}</span>
-              ${webdavConfig.lastSyncStatus ? `<span class="lf-webdav-status-note">${escapeHtml(webdavConfig.lastSyncStatus)}</span>` : ''}
-            </div>
-          </div>
-        </div>
-
-        <!-- Параметры отслеживания -->
-        <div class="lf-settings-section">
-          <h3 class="lf-settings-title">${t('settings_title_tracking')}</h3>
-          
-          <div class="lf-settings-row">
-            <label class="lf-settings-label" for="lf-setting-sync-likes">
-              ${t('settings_sync_likes_label')}
-              <div class="lf-settings-desc">${t('settings_sync_likes_desc')}</div>
-            </label>
-            <input type="checkbox" id="lf-setting-sync-likes" class="lf-settings-checkbox" ${state.settings.syncLikes ? 'checked' : ''}>
-          </div>
-
-          <div class="lf-settings-row">
-            <label class="lf-settings-label" for="lf-setting-sync-title-from-url">
-              ${t('settings_sync_title_from_url_label')}
-              <div class="lf-settings-desc">${t('settings_sync_title_from_url_desc')}</div>
-            </label>
-            <input type="checkbox" id="lf-setting-sync-title-from-url" class="lf-settings-checkbox" ${state.settings.syncTitleFromUrl ? 'checked' : ''}>
-          </div>
-
-          <div class="lf-settings-row">
-            <label class="lf-settings-label" for="lf-setting-open-titles">
-              ${t('settings_open_titles_label')}
-              <div class="lf-settings-desc">${t('settings_open_titles_desc')}</div>
-            </label>
-            <input type="checkbox" id="lf-setting-open-titles" class="lf-settings-checkbox" ${state.settings.openTitlesInCurrentTab ? 'checked' : ''}>
-          </div>
-
-          <div class="lf-settings-row">
-            <label class="lf-settings-label" for="lf-setting-open-chapters-in-feed">
-              ${t('settings_open_chapters_feed_label')}
-              <div class="lf-settings-desc">${t('settings_open_chapters_feed_desc')}</div>
-            </label>
-            <input type="checkbox" id="lf-setting-open-chapters-in-feed" class="lf-settings-checkbox" ${state.settings.openChaptersInFeed ? 'checked' : ''}>
-          </div>
-
-          <div class="lf-settings-row">
-            <label class="lf-settings-label" for="lf-setting-group-all-viewed">
-              ${t('settings_group_all_viewed_label')}
-              <div class="lf-settings-desc">${t('settings_group_all_viewed_desc')}</div>
-            </label>
-            <input type="checkbox" id="lf-setting-group-all-viewed" class="lf-settings-checkbox" ${state.settings.groupAllViewed !== false ? 'checked' : ''}>
-          </div>
-
-          <div class="lf-settings-row">
-            <label class="lf-settings-label" for="lf-setting-save-player">
-              ${t('settings_save_player_label')}
-              <div class="lf-settings-desc">${t('settings_save_player_desc')}</div>
-            </label>
-            <input type="checkbox" id="lf-setting-save-player" class="lf-settings-checkbox" ${state.settings.savePlayerTime ? 'checked' : ''}>
-          </div>
-
-          <div class="lf-settings-row">
-            <label class="lf-settings-label" for="lf-setting-force-video-quality">
-              ${t('settings_force_video_quality_label')}
-              <div class="lf-settings-desc">${t('settings_force_video_quality_desc')}</div>
-            </label>
-            <input type="checkbox" id="lf-setting-force-video-quality" class="lf-settings-checkbox" ${state.settings.forceVideoQuality ? 'checked' : ''}>
-          </div>
-
-          <div class="lf-settings-row" id="lf-setting-video-quality-container" style="${state.settings.forceVideoQuality ? '' : 'opacity: 0.5; pointer-events: none;'}">
-            <label class="lf-settings-label" for="lf-setting-video-quality">
-              ${t('settings_video_quality_label')}
-            </label>
-            <select id="lf-setting-video-quality" class="lf-settings-select" ${state.settings.forceVideoQuality ? '' : 'disabled'}>
-              <option value="1080p" ${state.settings.videoQuality === '1080p' ? 'selected' : ''}>1080p</option>
-              <option value="720p" ${state.settings.videoQuality === '720p' ? 'selected' : ''}>720p</option>
-              <option value="480p" ${state.settings.videoQuality === '480p' ? 'selected' : ''}>480p</option>
-              <option value="360p" ${state.settings.videoQuality === '360p' ? 'selected' : ''}>360p</option>
-              <option value="240p" ${state.settings.videoQuality === '240p' ? 'selected' : ''}>240p</option>
-              <option value="144p" ${state.settings.videoQuality === '144p' ? 'selected' : ''}>144p</option>
-            </select>
-          </div>
-
-          <div class="lf-settings-row">
-            <label class="lf-settings-label" for="lf-setting-auto-mark">
-              ${t('settings_auto_mark_label')}
-              <div class="lf-settings-desc">${t('settings_auto_mark_desc')}</div>
-            </label>
-            <input type="checkbox" id="lf-setting-auto-mark" class="lf-settings-checkbox" ${state.settings.autoMarkOpen ? 'checked' : ''}>
-          </div>
-        </div>
-
-        <!-- Внешний вид -->
-        <div class="lf-settings-section">
-          <h3 class="lf-settings-title">${t('settings_title_interface')}</h3>
-          
-          <div class="lf-settings-row">
-            <label class="lf-settings-label" for="lf-setting-zoom">
-              ${t('settings_zoom_label')}
-              <div class="lf-settings-desc">${t('settings_zoom_desc')}</div>
-            </label>
-            <select id="lf-setting-zoom" class="lf-settings-select">
-              <option value="1.0" ${state.settings.zoom === 1.0 ? 'selected' : ''}>80%</option>
-              <option value="1.125" ${state.settings.zoom === 1.125 ? 'selected' : ''}>90%</option>
-              <option value="1.25" ${state.settings.zoom === 1.25 ? 'selected' : ''}>100%</option>
-              <option value="1.375" ${state.settings.zoom === 1.375 ? 'selected' : ''}>110%</option>
-              <option value="1.5" ${state.settings.zoom === 1.5 ? 'selected' : ''}>120%</option>
-              <option value="1.625" ${state.settings.zoom === 1.625 ? 'selected' : ''}>130%</option>
-              <option value="1.75" ${state.settings.zoom === 1.75 ? 'selected' : ''}>140%</option>
-              <option value="1.875" ${state.settings.zoom === 1.875 ? 'selected' : ''}>150%</option>
-            </select>
-          </div>
-        </div>
-
-        <!-- Порядок вкладок -->
-        <div class="lf-settings-section lf-collapsible ${state.ui.tabOrderExpanded ? 'lf-expanded' : ''}">
-          <div class="lf-settings-section-header" id="lf-toggle-tab-order">
-            <h3 class="lf-settings-title" style="margin: 0;">${t('settings_title_tab_order')}</h3>
-            <svg class="lf-collapse-arrow" viewBox="0 0 24 24">
-              <path d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z" />
-            </svg>
-          </div>
-          <div class="lf-settings-section-body">
-            <div class="lf-settings-desc" style="margin-bottom: 12px;">
-              ${t('settings_tab_order_desc')}
-            </div>
-            <div class="lf-tab-order-list">
-              ${state.settings.tabOrder.map((tabKey, idx) => `
-                <div class="lf-tab-order-item" data-index="${idx}">
-                  <div style="display: flex; align-items: center; gap: 8px;">
-                    <div class="lf-drag-handle" title="${t('settings_drag_handle_tooltip')}">
-                      <svg viewBox="0 0 24 24">
-                        <path d="M9,3H11V5H9V3M13,3H15V5H13V3M9,7H11V9H9V7M13,7H15V9H13V7M9,11H11V13H9V11M13,11H15V13H13V11M9,15H11V17H9V15M13,15H15V17H13V15M9,19H11V21H9V19M13,19H15V21H13V19Z" />
-                      </svg>
-                    </div>
-                    <span class="lf-tab-order-name">${TAB_NAMES[tabKey] || tabKey}</span>
-                  </div>
-                  <div class="lf-tab-order-btns">
-                    <button class="lf-tab-order-btn lf-tab-up" data-index="${idx}" ${idx === 0 ? 'disabled' : ''} title="${t('settings_tab_up_tooltip')}">▲</button>
-                    <button class="lf-tab-order-btn lf-tab-down" data-index="${idx}" ${idx === state.settings.tabOrder.length - 1 ? 'disabled' : ''} title="${t('settings_tab_down_tooltip')}">▼</button>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-        </div>
-
-        <!-- О расширении -->
-        <div class="lf-settings-section" style="padding: 0; border: none; background: none;">
-          <button id="lf-about-btn" class="lf-btn-secondary" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 12px; padding: 8px 12px; font-weight: 600; margin: 0;">
-            <svg viewBox="0 0 24 24" style="width: 16px; height: 16px; fill: currentColor;">
-              <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z" />
-            </svg>
-            ${t('settings_about_btn')}
-          </button>
-        </div>
-
-        <div id="lf-delete-container" style="margin-top: 12px; display: flex; flex-direction: column; gap: 6px;">
-          <button id="lf-delete-data-btn" class="lf-btn-secondary" style="width: 100%; border-color: rgba(211, 47, 47, 0.2); color: rgba(211, 47, 47, 0.7); font-size: 11px; padding: 6px 10px; margin: 0;">
-            ${t('settings_delete_data_btn')}
-          </button>
-        </div>
-      </div>
-    `;
+    container.replaceChildren(createSettingsDom({ state, webdavConfig, t, formatSyncDate, TAB_NAMES }));
 
     // Подключение событий кнопок экспорта/импорта
     document.getElementById('lf-export-btn').addEventListener('click', exportUserData);
@@ -1182,7 +944,7 @@ function setSidebarDeps(d) {
     // Сбрасываем скролл наверх
     container.scrollTop = 0;
 
-    let version = '0.9.1';
+    let version = '0.9.2.1';
     try {
       if (typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.getManifest === 'function') {
         const manifest = chrome.runtime.getManifest();
@@ -1198,7 +960,7 @@ function setSidebarDeps(d) {
       }
     }
 
-    container.innerHTML = aboutContentTemplate(version);
+    container.replaceChildren(aboutContentTemplate(version));
 
     document.getElementById('lf-about-back').addEventListener('click', () => {
       state.ui.activeTab = 'settings';
@@ -1214,7 +976,7 @@ function setSidebarDeps(d) {
           modal = document.createElement('div');
           modal.id = 'lf-usdt-modal';
           modal.className = 'lf-modal-overlay';
-          modal.innerHTML = usdtModalTemplate();
+          modal.append(usdtModalTemplate());
           const sidebar = document.getElementById('lf-sidebar');
           if (sidebar) {
             sidebar.appendChild(modal);
@@ -1268,7 +1030,7 @@ function setSidebarDeps(d) {
 
           // Общая функция копирования с визуальной обратной связью
           const performCopy = () => {
-            navigator.clipboard.writeText(addressVal.innerText).then(() => {
+            navigator.clipboard.writeText(originalAddress).then(() => {
               // Глобальный тост-нотификация
               showNotification(t('about_support_copied'));
 
@@ -1331,27 +1093,30 @@ function setSidebarDeps(d) {
     }
     
     if (state.posts.length === 0) {
-      container.innerHTML = `
-        <div class="lf-empty-state">
-          <svg class="lf-logo-large" viewBox="550 450 850 1020" style="width: 64px; height: 64px; margin-bottom: 8px;">
-            <defs>
-              <linearGradient id="boostyGradientLarge" gradientUnits="userSpaceOnUse" x1="1379" y1="266" x2="538" y2="2653">
-                <stop offset="0" style="stop-color:#EE7829"/>
-                <stop offset="0.2792" style="stop-color:#EF692A"/>
-                <stop offset="0.6279" style="stop-color:#F05E2C"/>
-                <stop offset="1" style="stop-color:#F05A2C"/>
-              </linearGradient>
-            </defs>
-            <!-- оранжевая подложка под молнию -->
-            <rect class="lf-logo-rect" x="700" y="500" width="450" height="630" fill="url(#boostyGradientLarge)" />
-            <!-- белая закладка с вырезанной молнией -->
-            <path class="lf-logo-path" fill="#ffffff" d="${BOOKMARK_SVG_PATH}" />
-          </svg>
-          <div>${t('empty_db_notice')}</div>
-          <button id="lf-empty-sync-btn" style="padding: 8px 16px; background-color: var(--lf-primary); border: none; border-radius: var(--lf-border-radius); color: #fff; cursor: pointer; font-weight: 600;">${t('empty_db_run_btn')}</button>
-        </div>
-      `;
-      document.getElementById('lf-empty-sync-btn').addEventListener('click', performFullSync);
+      const svgNode = (tag, attrs = {}) => {
+        const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+        for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
+        return node;
+      };
+      const empty = document.createElement('div');
+      empty.className = 'lf-empty-state';
+      const logo = svgNode('svg', { class: 'lf-logo-large', viewBox: '550 450 850 1020', style: 'width: 64px; height: 64px; margin-bottom: 8px;' });
+      const defs = svgNode('defs');
+      const gradient = svgNode('linearGradient', { id: 'boostyGradientLarge', gradientUnits: 'userSpaceOnUse', x1: '1379', y1: '266', x2: '538', y2: '2653' });
+      for (const [offset, color] of [['0', '#EE7829'], ['0.2792', '#EF692A'], ['0.6279', '#F05E2C'], ['1', '#F05A2C']]) {
+        gradient.append(svgNode('stop', { offset, style: `stop-color:${color}` }));
+      }
+      defs.append(gradient);
+      logo.append(defs, svgNode('rect', { class: 'lf-logo-rect', x: '700', y: '500', width: '450', height: '630', fill: 'url(#boostyGradientLarge)' }), svgNode('path', { class: 'lf-logo-path', fill: '#ffffff', d: BOOKMARK_SVG_PATH }));
+      const notice = document.createElement('div');
+      notice.textContent = t('empty_db_notice');
+      const syncButton = document.createElement('button');
+      syncButton.id = 'lf-empty-sync-btn';
+      syncButton.setAttribute('style', 'padding: 8px 16px; background-color: var(--lf-primary); border: none; border-radius: var(--lf-border-radius); color: #fff; cursor: pointer; font-weight: 600;');
+      syncButton.textContent = t('empty_db_run_btn');
+      syncButton.addEventListener('click', performFullSync);
+      empty.append(logo, notice, syncButton);
+      container.replaceChildren(empty);
       return;
     }
     
@@ -1432,14 +1197,17 @@ function setSidebarDeps(d) {
     });
     
     if (filtered.length === 0) {
-      container.innerHTML = `
-        <div class="lf-empty-state">
-          <svg viewBox="0 0 24 24">
-            <path d="M9.5,3A6.5,6.5 0 0,1 16,9.5C16,11.11 15.41,12.59 14.44,13.73L14.71,14H15.5L20.5,19L19,20.5L14,15.5V14.71L13.73,14.44C12.59,15.41 11.11,16 9.5,16A6.5,6.5 0 0,1 3,9.5A6.5,6.5 0 0,1 9.5,3M9.5,5C7,5 5,7 5,9.5C5,12 7,14 9.5,14C12,14 14,12 14,9.5C14,7 12,5 9.5,5Z" />
-          </svg>
-          <div>${t('empty_search_results')}</div>
-        </div>
-      `;
+      const empty = document.createElement('div');
+      empty.className = 'lf-empty-state';
+      const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      icon.setAttribute('viewBox', '0 0 24 24');
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', 'M9.5,3A6.5,6.5 0 0,1 16,9.5C16,11.11 15.41,12.59 14.44,13.73L14.71,14H15.5L20.5,19L19,20.5L14,15.5V14.71L13.73,14.44C12.59,15.41 11.11,16 9.5,16A6.5,6.5 0 0,1 3,9.5A6.5,6.5 0 0,1 9.5,3M9.5,5C7,5 5,7 5,9.5C5,12 7,14 9.5,14C12,14 14,12 14,9.5C14,7 12,5 9.5,5Z');
+      icon.append(path);
+      const notice = document.createElement('div');
+      notice.textContent = t('empty_search_results');
+      empty.append(icon, notice);
+      container.replaceChildren(empty);
       return;
     }
     
@@ -1465,12 +1233,8 @@ function setSidebarDeps(d) {
         const clearAllBtn = document.createElement('button');
         clearAllBtn.id = 'lf-clear-all-new-btn';
         clearAllBtn.className = 'lf-clear-all-new-btn';
-        clearAllBtn.innerHTML = `
-          <svg viewBox="0 0 24 24">
-            <path d="M19 4h-3.5l-1-1h-5l-1 1H5v2h14M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12z"/>
-          </svg>
-          ${t('btn_clear_new_short')}
-        `;
+        const trashIcon = 'M19 4h-3.5l-1-1h-5l-1 1H5v2h14M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12z';
+        replaceIconAndText(clearAllBtn, trashIcon, t('btn_clear_new_short'));
         
         let confirmTimeout = null;
         let isConfirmStage = false;
@@ -1478,12 +1242,7 @@ function setSidebarDeps(d) {
         const resetConfirmState = () => {
           isConfirmStage = false;
           clearAllBtn.classList.remove('lf-confirming');
-          clearAllBtn.innerHTML = `
-            <svg viewBox="0 0 24 24">
-              <path d="M19 4h-3.5l-1-1h-5l-1 1H5v2h14M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12z"/>
-            </svg>
-            ${t('btn_clear_new_short')}
-          `;
+          replaceIconAndText(clearAllBtn, trashIcon, t('btn_clear_new_short'));
           if (confirmTimeout) {
             clearTimeout(confirmTimeout);
             confirmTimeout = null;
@@ -1494,12 +1253,7 @@ function setSidebarDeps(d) {
           if (!isConfirmStage) {
             isConfirmStage = true;
             clearAllBtn.classList.add('lf-confirming');
-            clearAllBtn.innerHTML = `
-              <svg viewBox="0 0 24 24">
-                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>
-              </svg>
-              ${t('confirm_clear_all_new_short')}
-            `;
+            replaceIconAndText(clearAllBtn, 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z', t('confirm_clear_all_new_short'));
             confirmTimeout = setTimeout(resetConfirmState, 3000);
           } else {
             resetConfirmState();
@@ -1625,20 +1379,22 @@ function setSidebarDeps(d) {
     const header = document.createElement('div');
     header.className = 'lf-group-header';
     
-    let countHtml = `<span class="lf-group-count">${titles.length}</span>`;
-    if (groupName === 'Объявления' && titles.length > 0) {
-      countHtml = `<span class="lf-group-count">${titles[0].readCount}/${titles[0].posts.length}</span>`;
-    }
-    
-    header.innerHTML = `
-      <div class="lf-group-header-left">
-        <svg class="lf-group-arrow" viewBox="0 0 24 24">
-          <path d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z" />
-        </svg>
-        <span>${tCategory(groupName)}</span>
-      </div>
-      ${countHtml}
-    `;
+    const headerLeft = document.createElement('div');
+    headerLeft.className = 'lf-group-header-left';
+    const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    arrow.setAttribute('class', 'lf-group-arrow');
+    arrow.setAttribute('viewBox', '0 0 24 24');
+    const arrowPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    arrowPath.setAttribute('d', 'M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z');
+    arrow.appendChild(arrowPath);
+    const groupTitle = document.createElement('span');
+    groupTitle.textContent = tCategory(groupName);
+    headerLeft.append(arrow, groupTitle);
+    const count = document.createElement('span');
+    count.className = 'lf-group-count';
+    count.textContent = groupName === 'Объявления' && titles.length > 0
+      ? `${titles[0].readCount}/${titles[0].posts.length}` : String(titles.length);
+    header.append(headerLeft, count);
     
     header.addEventListener('click', () => {
       const collapsed = !groupContainer.classList.contains('lf-collapsed');
@@ -1689,7 +1445,7 @@ function setSidebarDeps(d) {
         }
       });
       const tagUrl = manga.tagId 
-        ? `https://boosty.to/lightfoxmanga?postsTagsIds=${manga.tagId}` 
+        ? `https://boosty.to/lightfoxmanga?postsTagsIds=${encodeURIComponent(String(manga.tagId))}`
         : `https://boosty.to/lightfoxmanga?media=all&tag=${encodeURIComponent(manga.name)}`;
         
       sortedPosts.forEach(post => {
@@ -1701,40 +1457,39 @@ function setSidebarDeps(d) {
         const isChecked = state.settings.syncLikes ? !!post.isLiked : readSet.has(String(post.id));
         const dateStr = formatDate(post.publishTime);
 
-        const chapterUrl = `https://boosty.to/lightfoxmanga/posts/${post.id}`;
-        const targetAttr = state.settings.openTitlesInCurrentTab ? '' : 'target="_blank"';
-        
+        const chapterUrl = `https://boosty.to/lightfoxmanga/posts/${encodeURIComponent(String(post.id))}`;
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.className = `lf-chapter-checkbox ${isLiked ? 'lf-liked-checkbox' : ''}${state.settings.syncLikes ? ' lf-checkbox-locked' : ''}`;
+        checkbox.dataset.postId = String(post.id);
+        checkbox.checked = isChecked;
+        if (isLiked) checkbox.title = t('post_liked_on_boosty');
+        else if (state.settings.syncLikes) checkbox.title = t('post_mark_via_like');
+        const titleContainer = document.createElement('div');
+        titleContainer.className = 'lf-chapter-title-container';
+        const link = document.createElement('a');
+        link.className = 'lf-chapter-title-link';
+        link.href = chapterUrl;
+        if (!state.settings.openTitlesInCurrentTab) link.target = '_blank';
+        link.textContent = post.title === 'Без названия' ? t('untitled_post') : post.title;
+        link.title = link.textContent;
+        titleContainer.appendChild(link);
         const progress = getPlayerProgressForPost(String(post.id));
-        const hasProgress = progress && typeof progress.time === 'number';
-        let progressHtml = '';
-        if (hasProgress && !isChecked) {
+        if (progress && typeof progress.time === 'number' && !isChecked) {
+          const badge = document.createElement('span');
+          badge.className = 'lf-chapter-player-progress';
+          badge.title = t('player_progress_tooltip');
           const timeStr = formatSeconds(progress.time);
-          if (typeof progress.duration === 'number' && progress.duration > 0) {
-            const durationStr = formatSeconds(progress.duration);
-            progressHtml = `<span class="lf-chapter-player-progress" title="${escapeHtml(t('player_progress_tooltip'))}">
-              <svg viewBox="0 0 24 24"><path d="M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M10,16.5L16,12L10,7.5V16.5Z" /></svg>
-              ${escapeHtml(t('player_progress_watched', timeStr, durationStr))}
-            </span>`;
-          } else {
-            progressHtml = `<span class="lf-chapter-player-progress" title="${escapeHtml(t('player_progress_tooltip'))}">
-              <svg viewBox="0 0 24 24"><path d="M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M10,16.5L16,12L10,7.5V16.5Z" /></svg>
-              ${escapeHtml(t('player_progress_stopped', timeStr))}
-            </span>`;
-          }
+          const durationStr = typeof progress.duration === 'number' && progress.duration > 0 ? formatSeconds(progress.duration) : null;
+          const text = durationStr ? t('player_progress_watched', timeStr, durationStr) : t('player_progress_stopped', timeStr);
+          replaceIconAndText(badge, 'M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M10,16.5L16,12L10,7.5V16.5Z', text);
+          titleContainer.appendChild(badge);
         }
+        const date = document.createElement('span');
+        date.className = 'lf-chapter-date';
+        date.textContent = dateStr;
+        row.append(checkbox, titleContainer, date);
 
-        row.innerHTML = `
-          <input type="checkbox" class="lf-chapter-checkbox ${isLiked ? 'lf-liked-checkbox' : ''}${state.settings.syncLikes ? ' lf-checkbox-locked' : ''}" data-post-id="${post.id}" ${isChecked ? 'checked' : ''} ${isLiked ? `title="${escapeHtml(t('post_liked_on_boosty'))}"` : (state.settings.syncLikes ? `title="${escapeHtml(t('post_mark_via_like'))}"` : '')}>
-          <div class="lf-chapter-title-container">
-            <a class="lf-chapter-title-link" href="${chapterUrl}" ${targetAttr} title="${escapeHtml(post.title === 'Без названия' ? t('untitled_post') : post.title)}">
-              ${escapeHtml(post.title === 'Без названия' ? t('untitled_post') : post.title)}
-            </a>
-            ${progressHtml}
-          </div>
-          <span class="lf-chapter-date">${dateStr}</span>
-        `;
-        
-        const checkbox = row.querySelector('.lf-chapter-checkbox');
         // Режим «Отмечать просмотр лайком»: галочка read-only, но цвет остаётся
         // обычным (не серый disabled). Блокируем переключение перехватом клика —
         // отметить главу можно только лайком на самом посте Boosty.
@@ -1767,10 +1522,7 @@ function setSidebarDeps(d) {
                     const timeStr = formatSeconds(prog.time);
                     const durationStr = (typeof prog.duration === 'number' && prog.duration > 0) ? formatSeconds(prog.duration) : null;
                     const text = durationStr ? t('player_progress_watched', timeStr, durationStr) : t('player_progress_stopped', timeStr);
-                    progressEl.innerHTML = `
-                      <svg viewBox="0 0 24 24"><path d="M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M10,16.5L16,12L10,7.5V16.5Z" /></svg>
-                      ${text}
-                    `;
+                    replaceIconAndText(progressEl, 'M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M10,16.5L16,12L10,7.5V16.5Z', text);
                     container.appendChild(progressEl);
                   }
                 }
@@ -1791,7 +1543,6 @@ function setSidebarDeps(d) {
           }
         });
         
-        const link = row.querySelector('.lf-chapter-title-link');
         link.addEventListener('click', (e) => {
           if (state.settings.autoMarkOpen && !state.settings.syncLikes && !checkbox.checked && !checkbox.classList.contains('lf-liked-checkbox')) {
             checkbox.checked = true;
@@ -1853,22 +1604,30 @@ function setSidebarDeps(d) {
     row.className = 'lf-manga-row';
     const isNewTab = state.ui.activeTab === 'new';
     
-    row.innerHTML = `
-      <div class="lf-manga-info">
-        <div class="lf-status-dot lf-${manga.statusColor}" title="${getStatusTooltip(manga.statusColor)}"></div>
-        <span class="lf-manga-title" title="${escapeHtml(manga.name === 'Объявления' ? tCategory(manga.name) : manga.name)}">${escapeHtml(manga.name === 'Объявления' ? tCategory(manga.name) : manga.name)}</span>
-      </div>
-      <div class="lf-manga-meta ${isNewTab ? 'lf-has-delete' : ''}">
-        <span class="lf-manga-progress">${manga.readCount}/${manga.posts.length}</span>
-        ${isNewTab ? `
-          <button class="lf-manga-delete-new-btn" title="${t('btn_clear_all_new') /* или используем локализацию или кастомную подсказку */}">
-            <svg viewBox="0 0 24 24">
-              <path d="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" />
-            </svg>
-          </button>
-        ` : ''}
-      </div>
-    `;
+    const info = document.createElement('div');
+    info.className = 'lf-manga-info';
+    const dot = document.createElement('div');
+    dot.className = `lf-status-dot lf-${manga.statusColor}`;
+    dot.title = getStatusTooltip(manga.statusColor);
+    const title = document.createElement('span');
+    title.className = 'lf-manga-title';
+    title.textContent = manga.name === 'Объявления' ? tCategory(manga.name) : manga.name;
+    title.title = title.textContent;
+    info.append(dot, title);
+    const meta = document.createElement('div');
+    meta.className = `lf-manga-meta ${isNewTab ? 'lf-has-delete' : ''}`;
+    const count = document.createElement('span');
+    count.className = 'lf-manga-progress';
+    count.textContent = `${manga.readCount}/${manga.posts.length}`;
+    meta.append(count);
+    if (isNewTab) {
+      const button = document.createElement('button');
+      button.className = 'lf-manga-delete-new-btn';
+      button.title = t('btn_clear_all_new');
+      replaceIconAndText(button, 'M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z', '');
+      meta.append(button);
+    }
+    row.append(info, meta);
     
     row.addEventListener('click', () => {
       state.ui.activeTitle = manga.name;
@@ -1909,79 +1668,19 @@ function setSidebarDeps(d) {
     
     // Формируем правильную ссылку на тег (используя ID тега, если он есть)
     const tagUrl = manga.tagId 
-      ? `https://boosty.to/lightfoxmanga?postsTagsIds=${manga.tagId}` 
+      ? `https://boosty.to/lightfoxmanga?postsTagsIds=${encodeURIComponent(String(manga.tagId))}`
       : `https://boosty.to/lightfoxmanga?media=all&tag=${encodeURIComponent(manga.name)}`;
       
-    const targetAttr = state.settings.openTitlesInCurrentTab ? '' : 'target="_blank"';
-    const isAnnouncements = manga.name === 'Объявления';
-    
     const backSlot = document.getElementById('lf-detail-back-slot');
     if (backSlot) {
-      backSlot.innerHTML = `
-        <div class="lf-detail-back" id="lf-detail-back">
-          <svg viewBox="0 0 24 24">
-            <path d="M20,11H7.83L13.41,5.41L12,4L4,12L12,20L13.41,18.59L7.83,13H20V11Z" />
-          </svg>
-          ${t('detail_back_btn')}
-        </div>
-      `;
+      const back = document.createElement('div');
+      back.id = 'lf-detail-back';
+      back.className = 'lf-detail-back';
+      replaceIconAndText(back, 'M20,11H7.83L13.41,5.41L12,4L4,12L12,20L13.41,18.59L7.83,13H20V11Z', t('detail_back_btn'));
+      backSlot.replaceChildren(back);
     }
 
-    container.innerHTML = `
-      <div class="lf-detail">
-        <!-- Заголовок -->
-        <h2 class="lf-detail-title">
-          ${isAnnouncements 
-            ? `<span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(tCategory(manga.name))}</span>`
-            : `<a class="lf-detail-title-link" href="${tagUrl}" ${targetAttr} title="${t('detail_title_tag_tooltip')}">
-                <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(manga.name)}</span>
-                <svg viewBox="0 0 24 24">
-                  <path d="M14,3V5H17.59L7.76,14.83L9.17,16.24L19,6.41V10H21V3M19,19H5V5H12V3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V12H19V19Z" />
-                </svg>
-              </a>`
-          }
-        </h2>
-        
-        <div class="lf-detail-category">${manga.category ? escapeHtml(tCategory(manga.category)) : t('detail_category_undefined')}</div>
-        
-        <!-- Статус -->
-        ${isAnnouncements ? '' : `
-          <div class="lf-status-container">
-            <span class="lf-field-label">${t('detail_tracking_status_label')}</span>
-            <select class="lf-status-select" id="lf-status-select">
-              <option value="favorite" ${manga.status === 'favorite' ? 'selected' : ''}>${t('detail_status_favorite')}</option>
-              <option value="watching" ${manga.status === 'watching' ? 'selected' : ''}>${t('detail_status_watching')}</option>
-              <option value="completed" ${manga.status === 'completed' ? 'selected' : ''}>${t('detail_status_completed')}</option>
-              <option value="dropped" ${manga.status === 'dropped' ? 'selected' : ''}>${t('detail_status_dropped')}</option>
-              <option value="none" ${manga.status === 'none' ? 'selected' : ''}>${t('detail_status_none')}</option>
-            </select>
-          </div>
-        `}
-        
-        <!-- Блокнот -->
-        <div class="lf-notes-container">
-          <span class="lf-field-label">${t('detail_notes_label')}</span>
-          <textarea class="lf-notes-textarea" id="lf-notes-textarea" placeholder="${t('detail_notes_placeholder')}">${escapeHtml(manga.notes)}</textarea>
-        </div>
-        
-        <!-- Раздел глав -->
-        <div>
-          <div class="lf-chapters-header">
-            <span class="lf-field-label">${t('detail_chapters_count_label', manga.readCount, manga.posts.length)}</span>
-            <button class="lf-sort-btn" id="lf-sort-btn">
-              <svg viewBox="0 0 24 24" style="transform: ${state.ui.sortAsc ? 'none' : 'rotate(180deg)'}">
-                <path d="M10,18H14V16H10V18M3,6V8H21V6H3M6,13H18V11H6V13Z" />
-              </svg>
-              ${state.ui.sortAsc ? t('detail_chapters_sort_oldest') : t('detail_chapters_sort_newest')}
-            </button>
-          </div>
-          
-          <div class="lf-chapters-list" id="lf-chapters-list" style="margin-top: 10px;">
-            <!-- Список постов рендерится ниже -->
-          </div>
-        </div>
-      </div>
-    `;
+    container.replaceChildren(createDetailDom({ manga, t, tCategory, sortAsc: state.ui.sortAsc, openTitlesInCurrentTab: state.settings.openTitlesInCurrentTab }));
 
     // Подключение событий
     document.getElementById('lf-detail-back').addEventListener('click', () => {
@@ -2063,7 +1762,7 @@ function setSidebarDeps(d) {
     
     // Формируем правильную ссылку на тег (используя ID тега, если он есть)
     const tagUrl = manga.tagId 
-      ? `https://boosty.to/lightfoxmanga?postsTagsIds=${manga.tagId}` 
+      ? `https://boosty.to/lightfoxmanga?postsTagsIds=${encodeURIComponent(String(manga.tagId))}`
       : `https://boosty.to/lightfoxmanga?media=all&tag=${encodeURIComponent(manga.name)}`;
       
     // Копируем посты для сортировки
@@ -2090,45 +1789,47 @@ function setSidebarDeps(d) {
       let targetAttr;
 
       if (state.settings.openChaptersInFeed && !isAnnouncements) {
-        chapterUrl = `${tagUrl}#post-${post.id}`;
+        chapterUrl = `${tagUrl}#post-${encodeURIComponent(String(post.id))}`;
         targetAttr = state.settings.openTitlesInCurrentTab ? '' : 'target="_blank"';
       } else {
-        chapterUrl = `https://boosty.to/lightfoxmanga/posts/${post.id}`;
+        chapterUrl = `https://boosty.to/lightfoxmanga/posts/${encodeURIComponent(String(post.id))}`;
         targetAttr = state.settings.openTitlesInCurrentTab ? '' : 'target="_blank"';
       }
 
       const progress = getPlayerProgressForPost(String(post.id));
       const hasProgress = progress && typeof progress.time === 'number';
-      let progressHtml = '';
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.className = `lf-chapter-checkbox ${isLiked ? 'lf-liked-checkbox' : ''}${state.settings.syncLikes ? ' lf-checkbox-locked' : ''}`;
+      checkbox.dataset.postId = String(post.id);
+      checkbox.checked = isChecked;
+      if (isLiked) checkbox.title = t('post_liked_on_boosty');
+      else if (state.settings.syncLikes) checkbox.title = t('post_mark_via_like');
+      const titleContainer = document.createElement('div');
+      titleContainer.className = 'lf-chapter-title-container';
+      const chapterLink = document.createElement('a');
+      chapterLink.className = 'lf-chapter-title-link';
+      chapterLink.href = chapterUrl;
+      if (targetAttr) chapterLink.target = '_blank';
+      chapterLink.textContent = post.title === 'Без названия' ? t('untitled_post') : post.title;
+      chapterLink.title = chapterLink.textContent;
+      titleContainer.append(chapterLink);
       if (hasProgress && !isChecked) {
+        const badge = document.createElement('span');
+        badge.className = 'lf-chapter-player-progress';
+        badge.title = t('player_progress_tooltip');
         const timeStr = formatSeconds(progress.time);
-        if (typeof progress.duration === 'number' && progress.duration > 0) {
-          const durationStr = formatSeconds(progress.duration);
-          progressHtml = `<span class="lf-chapter-player-progress" title="${escapeHtml(t('player_progress_tooltip'))}">
-            <svg viewBox="0 0 24 24"><path d="M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M10,16.5L16,12L10,7.5V16.5Z" /></svg>
-            ${escapeHtml(t('player_progress_watched', timeStr, durationStr))}
-          </span>`;
-        } else {
-          progressHtml = `<span class="lf-chapter-player-progress" title="${escapeHtml(t('player_progress_tooltip'))}">
-            <svg viewBox="0 0 24 24"><path d="M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M10,16.5L16,12L10,7.5V16.5Z" /></svg>
-            ${escapeHtml(t('player_progress_stopped', timeStr))}
-          </span>`;
-        }
+        const durationStr = typeof progress.duration === 'number' && progress.duration > 0 ? formatSeconds(progress.duration) : null;
+        const text = durationStr ? t('player_progress_watched', timeStr, durationStr) : t('player_progress_stopped', timeStr);
+        replaceIconAndText(badge, 'M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M10,16.5L16,12L10,7.5V16.5Z', text);
+        titleContainer.append(badge);
       }
+      const date = document.createElement('span');
+      date.className = 'lf-chapter-date';
+      date.textContent = dateStr;
+      row.append(checkbox, titleContainer, date);
 
-      row.innerHTML = `
-        <input type="checkbox" class="lf-chapter-checkbox ${isLiked ? 'lf-liked-checkbox' : ''}${state.settings.syncLikes ? ' lf-checkbox-locked' : ''}" data-post-id="${post.id}" ${isChecked ? 'checked' : ''} ${isLiked ? `title="${escapeHtml(t('post_liked_on_boosty'))}"` : (state.settings.syncLikes ? `title="${escapeHtml(t('post_mark_via_like'))}"` : '')}>
-        <div class="lf-chapter-title-container">
-          <a class="lf-chapter-title-link" href="${chapterUrl}" ${targetAttr} title="${escapeHtml(post.title === 'Без названия' ? t('untitled_post') : post.title)}">
-            ${escapeHtml(post.title === 'Без названия' ? t('untitled_post') : post.title)}
-          </a>
-          ${progressHtml}
-        </div>
-        <span class="lf-chapter-date">${dateStr}</span>
-      `;
-      
       // Клик по чекбоксу
-      const checkbox = row.querySelector('.lf-chapter-checkbox');
       // Режим «Отмечать просмотр лайком»: галочка read-only с обычным цветом —
       // блокируем переключение перехватом клика (отметка только лайком на посте).
       if (state.settings.syncLikes) {
@@ -2161,10 +1862,7 @@ function setSidebarDeps(d) {
                   const timeStr = formatSeconds(prog.time);
                   const durationStr = (typeof prog.duration === 'number' && prog.duration > 0) ? formatSeconds(prog.duration) : null;
                   const text = durationStr ? t('player_progress_watched', timeStr, durationStr) : t('player_progress_stopped', timeStr);
-                  progressEl.innerHTML = `
-                    <svg viewBox="0 0 24 24"><path d="M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M10,16.5L16,12L10,7.5V16.5Z" /></svg>
-                    ${text}
-                  `;
+                  replaceIconAndText(progressEl, 'M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M10,16.5L16,12L10,7.5V16.5Z', text);
                   container.appendChild(progressEl);
                 }
               }
@@ -2263,7 +1961,7 @@ function setSidebarDeps(d) {
     const modal = document.createElement('div');
     modal.id = 'lf-welcome-modal';
     modal.className = 'lf-modal-overlay';
-    modal.innerHTML = welcomeModalTemplate();
+    modal.appendChild(welcomeModalTemplate());
     sidebar.appendChild(modal);
 
     const closeModal = () => {

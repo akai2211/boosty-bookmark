@@ -236,6 +236,9 @@ import { arrayBufferToBase64, base64ToArrayBuffer } from './utils.js';
       if (!config.baseUrl) {
         throw new Error(t('error_webdav_no_url'));
       }
+      if (new URL(config.baseUrl).protocol !== 'https:') {
+        throw new Error(t('error_webdav_invalid_protocol'));
+      }
       this.baseUrl = config.baseUrl.replace(/\/+$/, '');
       this.username = config.username || '';
       this.accessCode = config.accessCode || '';
@@ -256,6 +259,7 @@ import { arrayBufferToBase64, base64ToArrayBuffer } from './utils.js';
       if (!isExtension) {
         const response = await fetch(this.baseUrl + '/', {
           method: 'PROPFIND',
+          redirect: 'error',
           headers: {
             Authorization: this.authHeader,
             Depth: '0'
@@ -302,6 +306,7 @@ import { arrayBufferToBase64, base64ToArrayBuffer } from './utils.js';
       if (!isExtension) {
         const response = await fetch(this.folderUrl, {
           method: 'MKCOL',
+          redirect: 'error',
           headers: { Authorization: this.authHeader }
         });
         if (response.ok || response.status === 405 || response.status === 301 || response.status === 302 || response.status === 409) {
@@ -338,6 +343,7 @@ import { arrayBufferToBase64, base64ToArrayBuffer } from './utils.js';
       if (!isExtension) {
         const response = await fetch(this.fileUrl, {
           method: 'GET',
+          redirect: 'error',
           headers: { Authorization: this.authHeader }
         });
         if (response.status === 401 || response.status === 403) {
@@ -398,6 +404,7 @@ import { arrayBufferToBase64, base64ToArrayBuffer } from './utils.js';
         await this.ensureFolder();
         const response = await fetch(this.fileUrl, {
           method: 'PUT',
+          redirect: 'error',
           headers,
           body: arrayBuffer
         });

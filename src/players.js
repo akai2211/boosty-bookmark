@@ -58,6 +58,16 @@ import { state, saveStateToStorage } from './state.js';
     return null;
   }
 
+  // Текст прогресса остаётся текстом, а значок создаётся без разбора HTML.
+  function setChapterProgressContent(element, text) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 'M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M10,16.5L16,12L10,7.5V16.5Z');
+    svg.appendChild(path);
+    element.replaceChildren(svg, document.createTextNode(` ${text}`));
+  }
+
   // Обновление прогресса главы в интерфейсе сайдбара
   function updateChapterProgressInUI(postId, time, duration) {
     const checkbox = document.querySelector(`.lf-chapter-checkbox[data-post-id="${postId}"]`);
@@ -74,18 +84,12 @@ import { state, saveStateToStorage } from './state.js';
     const text = durationStr ? t('player_progress_watched', timeStr, durationStr) : t('player_progress_stopped', timeStr);
     
     if (progressEl) {
-      progressEl.innerHTML = `
-        <svg viewBox="0 0 24 24"><path d="M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M10,16.5L16,12L10,7.5V16.5Z" /></svg>
-        ${text}
-      `;
+      setChapterProgressContent(progressEl, text);
     } else {
       progressEl = document.createElement('span');
       progressEl.className = 'lf-chapter-player-progress';
       progressEl.title = t('player_progress_tooltip');
-      progressEl.innerHTML = `
-        <svg viewBox="0 0 24 24"><path d="M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M10,16.5L16,12L10,7.5V16.5Z" /></svg>
-        ${text}
-      `;
+      setChapterProgressContent(progressEl, text);
       container.appendChild(progressEl);
     }
 
@@ -129,10 +133,7 @@ import { state, saveStateToStorage } from './state.js';
       const timeStr = formatSeconds(prog.time);
       const durationStr = (typeof prog.duration === 'number' && prog.duration > 0) ? formatSeconds(prog.duration) : null;
       const text = durationStr ? t('player_progress_watched', timeStr, durationStr) : t('player_progress_stopped', timeStr);
-      progressEl.innerHTML = `
-        <svg viewBox="0 0 24 24"><path d="M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M10,16.5L16,12L10,7.5V16.5Z" /></svg>
-        ${text}
-      `;
+      setChapterProgressContent(progressEl, text);
       container.appendChild(progressEl);
     }
     progressEl.style.display = '';

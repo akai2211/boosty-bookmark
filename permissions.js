@@ -15,20 +15,22 @@
   const STRINGS = {
     ru: {
       pageTitle: 'Доступ к WebDAV-серверу',
-      desc: 'Расширению нужен доступ к вашему серверу, чтобы хранить там копию данных:',
+      desc: 'На выбранный сервер будут передаваться посты, прогресс, заметки и настройки, а для входа — логин и код доступа. Архив не шифруется расширением. После синхронизации может включиться автоматическое обновление копии:',
       grant: 'Выдать доступ',
       noOrigin: 'Адрес сервера не указан. Откройте настройки расширения и попробуйте снова.',
       granted: 'Доступ выдан. Окно закроется само — вернитесь на Boosty и снова нажмите «Обновить».',
       denied: 'Доступ не выдан. Нажмите «Выдать доступ» и подтвердите запрос в браузере.',
+      hostNext: 'Согласие получено. Нажмите «Выдать доступ» ещё раз, чтобы разрешить доступ к серверу.',
       error: 'Не удалось запросить доступ: '
     },
     en: {
       pageTitle: 'WebDAV server access',
-      desc: 'The extension needs access to your server to store a copy of your data there:',
+      desc: 'Posts, progress, notes and settings will be sent to your chosen server, along with your username and access code for authentication. The backup is not encrypted by the extension. Automatic synchronization may be enabled after syncing:',
       grant: 'Grant access',
       noOrigin: 'The server address is missing. Open the extension settings and try again.',
       granted: 'Access granted. This window will close automatically — return to Boosty and click “Update” again.',
       denied: 'Access was not granted. Click “Grant access” and confirm the browser prompt.',
+      hostNext: 'Consent granted. Click “Grant access” again to allow access to the server.',
       error: 'Failed to request access: '
     }
   };
@@ -59,19 +61,46 @@
     return;
   }
 
-  btn.addEventListener('click', () => {
-    chrome.permissions.request({ origins: [origin] }, (granted) => {
-      if (chrome.runtime.lastError) {
-        setStatus(s.error + chrome.runtime.lastError.message, 'err');
-        return;
+  const gecko = chrome.runtime.getManifest().browser_specific_settings?.gecko;
+  const categories = gecko?.data_collection_permissions?.optional || [];
+  let needData = !!gecko;
+  let needHost = true;
+
+  async function refreshPermissions() {
+    btn.disabled = true;
+    try {
+      if (gecko) {
+        const all = await browser.permissions.getAll();
+        if (!Array.isArray(all.data_collection)) throw new Error('Firefox data consent is unavailable');
+        needData = !categories.every(x => all.data_collection.includes(x));
       }
-      if (granted) {
-        btn.disabled = true;
+      needHost = !(await new Promise(resolve => chrome.permissions.contains({ origins: [origin] }, resolve)));
+      if (!needData && !needHost) {
         setStatus(s.granted, 'ok');
         setTimeout(() => window.close(), 1500);
       } else {
-        setStatus(s.denied, 'err');
+        if (!needData && needHost && gecko) setStatus(s.hostNext, '');
+        btn.disabled = false;
       }
-    });
+    } catch (error) {
+      setStatus(s.error + error.message, 'err');
+    }
+  }
+
+  btn.addEventListener('click', () => {
+    // Вызов request должен происходить непосредственно в обработчике клика.
+    if (needData) {
+      browser.permissions.request({ data_collection: categories }).then(granted => {
+        if (granted) refreshPermissions();
+        else setStatus(s.denied, 'err');
+      }).catch(error => setStatus(s.error + error.message, 'err'));
+    } else if (needHost) {
+      chrome.permissions.request({ origins: [origin] }, granted => {
+        if (chrome.runtime.lastError) setStatus(s.error + chrome.runtime.lastError.message, 'err');
+        else if (granted) refreshPermissions();
+        else setStatus(s.denied, 'err');
+      });
+    }
   });
+  refreshPermissions();
 })();
